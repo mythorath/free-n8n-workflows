@@ -1,0 +1,565 @@
+{
+  "name": "YouTube Channel Monitor + Transcripts + AI Summary (Apify) to Sheets & Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## YouTube Channel Monitor: new uploads, AI summaries, outlier alerts\n\n### How it works\nFor anyone who follows a handful of YouTube channels. Runs every 6 hours. **Workflow Settings** holds the channel list and limits. **Fetch New Videos and Transcripts (Apify)** calls the Apify Actor *mythorath/youtube-channel-monitor-transcripts* with `onlyNewSinceLastRun: true`, so the Actor only returns uploads it has not returned before. **Has New Videos?** stops the run when nothing is new, so quiet runs make no AI calls. Each new video's transcript is summarized by OpenAI, **Build Sheet Row** combines the video data with the summary, the row is appended to Google Sheets, and Slack gets an alert when `isOutlier` is true (views at least 2x the channel's recent median by default).\n\n### Setup\n1. Apify: add a **Header Auth** credential (Name `Authorization`, Value `Bearer <your Apify API token>`) and select it in the Apify node.\n2. OpenAI: add a Header Auth credential (Name `Authorization`, Value `Bearer <your OpenAI API key>`) and select it in **Summarize Transcript (OpenAI)**.\n3. Edit the channel list in **Workflow Settings**.\n4. Select your Google credential and spreadsheet in **Append Video to Google Sheets** (tab `Videos`; header row listed in the README).\n5. Select your Slack credential and channel in **Slack: Outlier Alert**.\n6. Test with **Execute workflow**, then publish.\n\n### Customization\nChange the schedule, `outlierThreshold`, or the summary prompt. Set `includeTranscripts` to false in the Actor input to skip transcripts and their cost.\n\n### Limits and cost\nThe workflow is free. Running the Actor costs Apify credits: $1.50 per 1,000 videos plus $3.00 per 1,000 transcripts returned, on the free plan. Fresh uploads may lack captions; those rows get a transcriptStatus other than `ok` and are summarized from the description. Disclosure: this workflow was built by the developer of the Apify Actor it calls.\n",
+        "height": 900,
+        "width": 600,
+        "color": 1
+      },
+      "id": "b509a99e-829c-463c-8817-0b1ad6d511bc",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Settings and fetch\nThe channel list and limits live in Workflow Settings. The Apify Actor returns only uploads it has not returned before.\n",
+        "height": 420,
+        "width": 480,
+        "color": 7
+      },
+      "id": "c85bb291-1f0d-4e22-b877-9f10c2edd28f",
+      "name": "Section: Settings and fetch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Summarize new videos\nStops when nothing is new. Otherwise OpenAI summarizes each new transcript.\n",
+        "height": 420,
+        "width": 700,
+        "color": 7
+      },
+      "id": "e9bbe44f-4808-4b77-8d97-3dfd577566ce",
+      "name": "Section: Summarize",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        500,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Log and alert\nEvery new video goes to Google Sheets. Videos flagged as outliers also trigger a Slack alert.\n",
+        "height": 560,
+        "width": 740,
+        "color": 7
+      },
+      "id": "51aaaa4c-03d6-4c4b-a308-0267b33ac988",
+      "name": "Section: Log and alert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1220,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "d54bdfc0-e5f1-460e-b914-0f8eb3b8ad80",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        20,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "yt-channels",
+              "name": "channels",
+              "value": [
+                "@Fireship",
+                "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+                "https://www.youtube.com/@mkbhd"
+              ],
+              "type": "array"
+            },
+            {
+              "id": "yt-max-per",
+              "name": "maxVideosPerChannel",
+              "value": 5,
+              "type": "number"
+            },
+            {
+              "id": "yt-max-total",
+              "name": "maxTotalVideos",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "yt-outlier",
+              "name": "outlierThreshold",
+              "value": 2,
+              "type": "number"
+            },
+            {
+              "id": "yt-shorts",
+              "name": "excludeShorts",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "yt-transcripts",
+              "name": "includeTranscripts",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "39775fbd-0328-440d-b50c-d1df54beb5c4",
+      "name": "Workflow Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "notes": "Edit the channel list and limits here."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/mythorath~youtube-channel-monitor-transcripts/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "json"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channels: $json.channels, includeTranscripts: $json.includeTranscripts, transcriptLanguages: ['en', 'en-US', 'en-GB'], includeTimestamps: false, onlyNewSinceLastRun: true, dedupStoreName: 'youtube-monitor-seen-videos', excludeShorts: $json.excludeShorts, outlierThreshold: $json.outlierThreshold, maxVideosPerChannel: $json.maxVideosPerChannel, maxTotalVideos: $json.maxTotalVideos, proxyConfiguration: { useApifyProxy: true, apifyProxyGroups: ['RESIDENTIAL'] } }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "eeeff5e5-0f33-4638-8aa4-f6fba0e2a80c",
+      "name": "Fetch New Videos and Transcripts (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Apify API token (Header Auth)"
+        }
+      },
+      "notes": "Runs the Actor synchronously and returns dataset items. Timeout 300 s because the sync endpoint can take a while."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-video-id",
+              "leftValue": "={{ $json.videoId ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c2266a5a-1ba4-45f8-9f07-41c47d86916c",
+      "name": "Has New Videos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "4ac6bdf9-7417-4cb5-830e-03d8be0fd672",
+      "name": "No New Uploads",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        960,
+        160
+      ],
+      "notes": "Nothing new since the last run. The workflow ends here."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.3, messages: [ { role: 'system', content: 'Summarize this YouTube video in 3 concise bullet takeaways and 1 one-sentence bottom line.' }, { role: 'user', content: 'Channel: ' + ($json.channelName || '') + '\\nTitle: ' + ($json.title || '') + '\\nTranscript: ' + String($json.transcriptText || $json.description || 'No transcript available').slice(0, 12000) } ] }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "c2cc705a-d4e6-4c04-ba56-596fd48d02de",
+      "name": "Summarize Transcript (OpenAI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        -80
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "OpenAI API key (Header Auth)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "If OpenAI fails for a video, the video still goes to the sheet with 'Summary unavailable' in aiSummary."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f-pub",
+              "name": "publishedAt",
+              "value": "={{ $('Has New Videos?').item.json.publishedAt ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f-chan",
+              "name": "channelName",
+              "value": "={{ $('Has New Videos?').item.json.channelName ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f-title",
+              "name": "title",
+              "value": "={{ $('Has New Videos?').item.json.title ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f-url",
+              "name": "videoUrl",
+              "value": "={{ $('Has New Videos?').item.json.videoUrl ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f-views",
+              "name": "views",
+              "value": "={{ $('Has New Videos?').item.json.views ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "f-med",
+              "name": "channelMedianViews",
+              "value": "={{ $('Has New Videos?').item.json.channelMedianViews ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "f-vph",
+              "name": "viewsPerHour",
+              "value": "={{ $('Has New Videos?').item.json.viewsPerHour ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "f-ratio",
+              "name": "outlierRatio",
+              "value": "={{ $('Has New Videos?').item.json.outlierRatio ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "f-out",
+              "name": "isOutlier",
+              "value": "={{ $('Has New Videos?').item.json.isOutlier === true }}",
+              "type": "boolean"
+            },
+            {
+              "id": "f-tstat",
+              "name": "transcriptStatus",
+              "value": "={{ $('Has New Videos?').item.json.transcriptStatus ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "f-twords",
+              "name": "transcriptWordCount",
+              "value": "={{ $('Has New Videos?').item.json.transcriptWordCount ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "f-sum",
+              "name": "aiSummary",
+              "value": "={{ $json.choices?.[0]?.message?.content || ($json.error ? 'Summary unavailable (OpenAI request failed)' : '') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cfea11df-1201-40ef-8892-a87136c97da3",
+      "name": "Build Sheet Row",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1200,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Videos",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "publishedAt": "={{ $json.publishedAt }}",
+            "channelName": "={{ $json.channelName }}",
+            "title": "={{ $json.title }}",
+            "videoUrl": "={{ $json.videoUrl }}",
+            "views": "={{ $json.views }}",
+            "channelMedianViews": "={{ $json.channelMedianViews }}",
+            "outlierRatio": "={{ $json.outlierRatio }}",
+            "isOutlier": "={{ $json.isOutlier }}",
+            "transcriptStatus": "={{ $json.transcriptStatus }}",
+            "transcriptWordCount": "={{ $json.transcriptWordCount }}",
+            "aiSummary": "={{ $json.aiSummary }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "cf742f15-fcea-4aa0-be02-65a10fd3744c",
+      "name": "Append Video to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1460,
+        -180
+      ],
+      "notes": "Placeholder: select your Google credential, spreadsheet and tab."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-is-outlier",
+              "leftValue": "={{ $json.isOutlier }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1e86f068-e146-4f9a-988c-7fa71ed59c34",
+      "name": "Is Outlier?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1460,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ '*Outlier video (' + $json.outlierRatio + 'x channel median)*\\n*' + $json.channelName + '*: ' + $json.title + '\\nViews: ' + $json.views + ' (' + $json.viewsPerHour + '/hr, channel median ' + $json.channelMedianViews + ')\\nWatch: ' + $json.videoUrl + '\\n\\n' + $json.aiSummary }}",
+        "otherOptions": {}
+      },
+      "id": "76a28a3c-fb78-43ea-b7f3-87cadee037de",
+      "name": "Slack: Outlier Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1720,
+        20
+      ],
+      "notes": "Placeholder: select your Slack credential and channel."
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "Workflow Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Settings": {
+      "main": [
+        [
+          {
+            "node": "Fetch New Videos and Transcripts (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch New Videos and Transcripts (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Has New Videos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Videos?": {
+      "main": [
+        [
+          {
+            "node": "Summarize Transcript (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No New Uploads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize Transcript (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Build Sheet Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Sheet Row": {
+      "main": [
+        [
+          {
+            "node": "Append Video to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Outlier?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Outlier?": {
+      "main": [
+        [
+          {
+            "node": "Slack: Outlier Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

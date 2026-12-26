@@ -1,0 +1,635 @@
+{
+  "name": "Daily Pre-Opening Business Leads (Apify) to Google Sheets + Slack Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily Pre-Opening Business Leads to Google Sheets and Slack\n\n### How it works\nFor sales teams who want to reach businesses before they open. Runs daily at 7:00 AM. **Workflow Settings** holds the source preset and filters. **Fetch New Business Leads (Apify)** calls the Apify Actor *mythorath/pre-opening-business-leads* with `onlyNewSinceLastRun: true`, so each run only returns leads it has not returned before. **Pre-Opening or Pending?** keeps leads whose `openingStage` is `pre-opening` or `pending-application`; newly licensed businesses go to **Newly Licensed Leads**. **Map Lead Columns** cleans up the fields, the rows are appended to Google Sheets, **Build Slack Digest** turns the day's leads into one message, and **Slack: Daily Digest** posts it.\n\n### Setup\n1. Apify: add a **Header Auth** credential (Name `Authorization`, Value `Bearer <your Apify API token>`) and select it in the Apify node.\n2. Edit the preset and filters in **Workflow Settings**. Presets: pre_opening_all (default), sales_ready_phones, liquor_and_hospitality, all_sources, custom.\n3. Select your Google credential and spreadsheet in **Append Leads to Google Sheets** (tab `Leads`; header row listed in the README).\n4. Select your Slack credential and channel in **Slack: Daily Digest**.\n5. Test with **Execute workflow**, then publish.\n\n### Customization\nSet `preOpeningOnly` to true so the Actor returns only pre-opening and pending leads. Set `requirePhone` to true to keep only leads with a phone. Use preset `custom` and add a `sources` list to the Actor input to pick feeds.\n\n### Limits and cost\nThe workflow is free. Running the Actor costs Apify credits: $4 per 1,000 leads returned, on the free plan. The state feeds (Texas sales-tax permits and the TX, NY and OR liquor boards) do not publish phone numbers; phones mostly come from the city license feeds. Disclosure: this workflow was built by the developer of the Apify Actor it calls.\n",
+        "height": 940,
+        "width": 600,
+        "color": 1
+      },
+      "id": "bbef7c59-66b5-4418-851a-80496f6b72e3",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Settings and fetch\nThe preset and filters live in Workflow Settings. The Apify Actor returns only leads it has not returned before.\n",
+        "height": 420,
+        "width": 700,
+        "color": 7
+      },
+      "id": "28605ee3-d4fe-4eec-86c0-26ac4c79c940",
+      "name": "Section: Settings and fetch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Keep pre-opening signals\nKeeps leads marked pre-opening or pending application. Newly licensed businesses end in their own branch.\n",
+        "height": 560,
+        "width": 480,
+        "color": 7
+      },
+      "id": "218d24c0-e5c6-41e7-8d50-cff8f230f782",
+      "name": "Section: Filter",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Save and digest\nKept leads are appended to Google Sheets, and one Slack message summarizes the day's leads.\n",
+        "height": 560,
+        "width": 760,
+        "color": 7
+      },
+      "id": "be37ea87-430e-4400-b839-3b3828e7b9d3",
+      "name": "Section: Save and digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1460,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "dbfaebe1-6330-4d53-8428-f1538eb60a90",
+      "name": "Daily at 7:00 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        20,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "po-preset",
+              "name": "preset",
+              "value": "pre_opening_all",
+              "type": "string"
+            },
+            {
+              "id": "po-lookback",
+              "name": "lookbackDays",
+              "value": 7,
+              "type": "number"
+            },
+            {
+              "id": "po-future",
+              "name": "futureWindowDays",
+              "value": 120,
+              "type": "number"
+            },
+            {
+              "id": "po-per",
+              "name": "maxLeadsPerSource",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "po-total",
+              "name": "maxTotalLeads",
+              "value": 150,
+              "type": "number"
+            },
+            {
+              "id": "po-score",
+              "name": "minLeadScore",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "po-preonly",
+              "name": "preOpeningOnly",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "po-phone",
+              "name": "requirePhone",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "po-new",
+              "name": "onlyNewSinceLastRun",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7c5dccf1-a14d-4289-9637-9aaf4f8660a0",
+      "name": "Workflow Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "notes": "Edit the preset and filters here."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/mythorath~pre-opening-business-leads/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "json"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ preset: $json.preset, lookbackDays: $json.lookbackDays, futureWindowDays: $json.futureWindowDays, maxLeadsPerSource: $json.maxLeadsPerSource, maxTotalLeads: $json.maxTotalLeads, minLeadScore: $json.minLeadScore, preOpeningOnly: $json.preOpeningOnly, requirePhone: $json.requirePhone, onlyNewSinceLastRun: $json.onlyNewSinceLastRun, dedupStoreName: 'pre-opening-leads-n8n' }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "3e88f963-0095-4fc5-a3dd-4dedfe00f37c",
+      "name": "Fetch New Business Leads (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Apify API token (Header Auth)"
+        }
+      },
+      "notes": "Runs the Actor synchronously and returns dataset items. Timeout 300 s because the sync endpoint can take a while."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "po-has",
+              "leftValue": "={{ $json.businessName ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e94a4401-64b2-4a54-89b4-6379332b1c08",
+      "name": "Has New Leads?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1ec382ff-b316-460e-9011-4bb2f8d8726d",
+      "name": "No New Leads",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        980,
+        180
+      ],
+      "notes": "Nothing new since the last run. The workflow ends here."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "po-stage-pre",
+              "leftValue": "={{ $json.openingStage ?? '' }}",
+              "rightValue": "pre-opening",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "po-stage-pend",
+              "leftValue": "={{ $json.openingStage ?? '' }}",
+              "rightValue": "pending-application",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "de66f1a7-7f92-485b-b7f8-a7f748fb47ae",
+      "name": "Pre-Opening or Pending?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        980,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "po-businessName",
+              "name": "businessName",
+              "value": "={{ $json.businessName ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-dbaName",
+              "name": "dbaName",
+              "value": "={{ $json.dbaName ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-openingStage",
+              "name": "openingStage",
+              "value": "={{ $json.openingStage ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-expectedOpenDate",
+              "name": "expectedOpenDate",
+              "value": "={{ $json.expectedOpenDate ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-daysUntilOpening",
+              "name": "daysUntilOpening",
+              "value": "={{ $json.daysUntilOpening ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "po-issuedDate",
+              "name": "issuedDate",
+              "value": "={{ $json.issuedDate ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-phone",
+              "name": "phone",
+              "value": "={{ $json.phone ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-address",
+              "name": "address",
+              "value": "={{ $json.address ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-city",
+              "name": "city",
+              "value": "={{ $json.city ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-state",
+              "name": "state",
+              "value": "={{ $json.state ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-zip",
+              "name": "zip",
+              "value": "={{ $json.zip ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-industryCategory",
+              "name": "industryCategory",
+              "value": "={{ $json.industryCategory ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-licenseType",
+              "name": "licenseType",
+              "value": "={{ $json.licenseType ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-licenseStatus",
+              "name": "licenseStatus",
+              "value": "={{ $json.licenseStatus ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-leadScore",
+              "name": "leadScore",
+              "value": "={{ $json.leadScore ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "po-leadTier",
+              "name": "leadTier",
+              "value": "={{ $json.leadTier ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-leadReasons",
+              "name": "leadReasons",
+              "value": "={{ Array.isArray($json.leadReasons) ? $json.leadReasons.join('; ') : ($json.leadReasons ?? '') }}",
+              "type": "string"
+            },
+            {
+              "id": "po-source",
+              "name": "source",
+              "value": "={{ $json.source ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "po-sourceUrl",
+              "name": "sourceUrl",
+              "value": "={{ $json.sourceUrl ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "ignoreConversionErrors": true
+        }
+      },
+      "id": "693ee173-1953-4354-8d27-e810de1c3593",
+      "name": "Map Lead Columns",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1220,
+        -120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "324ab9e3-6865-48ce-b889-084539074e28",
+      "name": "Newly Licensed Leads",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1220,
+        180
+      ],
+      "notes": "Newly licensed businesses end here. Connect a second sheet if you want to keep them."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "businessName": "={{ $json.businessName }}",
+            "dbaName": "={{ $json.dbaName }}",
+            "openingStage": "={{ $json.openingStage }}",
+            "expectedOpenDate": "={{ $json.expectedOpenDate }}",
+            "daysUntilOpening": "={{ $json.daysUntilOpening }}",
+            "issuedDate": "={{ $json.issuedDate }}",
+            "phone": "={{ $json.phone }}",
+            "address": "={{ $json.address }}",
+            "city": "={{ $json.city }}",
+            "state": "={{ $json.state }}",
+            "zip": "={{ $json.zip }}",
+            "industryCategory": "={{ $json.industryCategory }}",
+            "licenseType": "={{ $json.licenseType }}",
+            "licenseStatus": "={{ $json.licenseStatus }}",
+            "leadScore": "={{ $json.leadScore }}",
+            "leadTier": "={{ $json.leadTier }}",
+            "leadReasons": "={{ $json.leadReasons }}",
+            "source": "={{ $json.source }}",
+            "sourceUrl": "={{ $json.sourceUrl }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "1aa3d83b-b224-4e19-a38d-6edaa86988f8",
+      "name": "Append Leads to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1480,
+        -200
+      ],
+      "notes": "Placeholder: select your Google credential, spreadsheet and tab."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Build one Slack message for all pre-opening and pending leads from this run.\nconst leads = $input.all().map((item) => item.json);\nconst MAX_LINES = 20;\n\nconst clean = (value) => String(value ?? '').replace(/[<>]/g, '').trim();\n\nconst lines = leads.slice(0, MAX_LINES).map((lead) => {\n  const name = clean(lead.dbaName) || clean(lead.businessName) || 'Unnamed business';\n  const place = [clean(lead.city), clean(lead.state)].filter(Boolean).join(', ');\n  const stage = lead.openingStage === 'pending-application' ? 'pending application' : clean(lead.openingStage);\n  const timing = lead.expectedOpenDate\n    ? ', opens ' + clean(lead.expectedOpenDate) + (lead.daysUntilOpening !== null && lead.daysUntilOpening !== undefined ? ' (' + lead.daysUntilOpening + ' days)' : '')\n    : '';\n  const phone = clean(lead.phone) ? ' | ' + clean(lead.phone) : '';\n  return '- *' + name + '*' + (place ? ' (' + place + ')' : '') + ': ' + stage + timing + ', score ' + (lead.leadScore ?? '') + phone;\n});\n\nconst more = leads.length > MAX_LINES ? '\\n...and ' + (leads.length - MAX_LINES) + ' more in the sheet.' : '';\nconst header = '*' + leads.length + ' new pre-opening / pending business lead' + (leads.length === 1 ? '' : 's') + '*';\n\nreturn [{ json: { leadCount: leads.length, digest: header + '\\n' + lines.join('\\n') + more } }];\n"
+      },
+      "id": "e5cee351-6c28-456c-94c0-eaec29a53808",
+      "name": "Build Slack Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        20
+      ],
+      "notes": "Combines the run's leads into one Slack message (up to 20 lines)."
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ $json.digest }}",
+        "otherOptions": {}
+      },
+      "id": "c1d7aae5-176f-450e-bd24-0b11226faa46",
+      "name": "Slack: Daily Digest",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1960,
+        20
+      ],
+      "notes": "Placeholder: select your Slack credential and channel."
+    }
+  ],
+  "connections": {
+    "Daily at 7:00 AM": {
+      "main": [
+        [
+          {
+            "node": "Workflow Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Settings": {
+      "main": [
+        [
+          {
+            "node": "Fetch New Business Leads (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch New Business Leads (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Has New Leads?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Leads?": {
+      "main": [
+        [
+          {
+            "node": "Pre-Opening or Pending?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No New Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pre-Opening or Pending?": {
+      "main": [
+        [
+          {
+            "node": "Map Lead Columns",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Newly Licensed Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Lead Columns": {
+      "main": [
+        [
+          {
+            "node": "Append Leads to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Slack Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Slack Digest": {
+      "main": [
+        [
+          {
+            "node": "Slack: Daily Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

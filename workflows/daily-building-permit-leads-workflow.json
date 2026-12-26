@@ -1,0 +1,548 @@
+{
+  "name": "Daily Building Permit Leads (Apify) to Google Sheets + Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily Building Permit Leads to Google Sheets and Slack\n\n### How it works\nFor teams who want fresh building-permit leads. Runs daily at 8:00 AM. **Workflow Settings** holds the cities and filters. **Fetch Permit Leads (Apify)** calls the Apify Actor *mythorath/building-permits-enriched* with `onlyNewSinceLastRun: true`, so each run only returns permits it has not returned before. The Actor adds license status, license number and phone where a public license board has them. **Has Phone and Score >= 50?** keeps callable leads; the rest go to **Other Leads**. **Map CRM Columns** cleans up the fields, **Append Leads to Google Sheets** stores them, and **Slack: Hot Lead Alert** posts each lead with `leadTier` = hot (score 70+).\n\n### Setup\n1. Apify: add a **Header Auth** credential (Name `Authorization`, Value `Bearer <your Apify API token>`) and select it in the Apify node.\n2. Edit cities and filters in **Workflow Settings**. The 15 valid city slugs are listed in the README.\n3. Select your Google credential and spreadsheet in **Append Leads to Google Sheets** (tab `Leads`; header row listed in the README).\n4. Select your Slack credential and channel in **Slack: Hot Lead Alert**.\n5. Test with **Execute workflow**, then publish.\n\n### Customization\nChange the score threshold (50) in the IF node, the cities, `daysBack`, `maxResults` or `minLeadScore`. Add `resetState: true` to the Actor input for one run to clear seen permits.\n\n### Limits and cost\nThe workflow is free. Running the Actor costs Apify credits: $4 per 1,000 permit leads plus $4 per 1,000 matched license-board records, on the free plan. License lookups cover Seattle, NYC, Austin, Dallas and Chicago; Miami-Dade phone and license numbers come from the permit itself. Disclosure: this workflow was built by the developer of the Apify Actor it calls.\n",
+        "height": 900,
+        "width": 600,
+        "color": 1
+      },
+      "id": "f73b8616-1cdd-414f-a0ea-a3106bd9a9a5",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Settings and fetch\nCities and filters live in Workflow Settings. The Apify Actor returns only permits it has not returned before.\n",
+        "height": 420,
+        "width": 700,
+        "color": 7
+      },
+      "id": "6e832e77-7158-4a90-bb22-ae447f22d5ef",
+      "name": "Section: Settings and fetch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Keep callable leads\nLeads with a phone and a lead score of 50 or more continue. Others end in Other Leads.\n",
+        "height": 560,
+        "width": 480,
+        "color": 7
+      },
+      "id": "60f8ce4f-c872-4031-bb5c-e03c39a66649",
+      "name": "Section: Filter",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Save and alert\nCallable leads are appended to Google Sheets. Hot leads (score 70+) also get a Slack alert.\n",
+        "height": 560,
+        "width": 740,
+        "color": 7
+      },
+      "id": "eed953a5-ccb9-41c0-8bb1-149bce366e36",
+      "name": "Section: Save and alert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1220,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "8330ff8b-cd0e-44bc-8be0-d05a1c3c6090",
+      "name": "Daily at 8:00 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        20,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pm-cities",
+              "name": "cities",
+              "value": [
+                "seattle-wa",
+                "nyc-ny",
+                "austin-tx",
+                "miami-dade-fl"
+              ],
+              "type": "array"
+            },
+            {
+              "id": "pm-days",
+              "name": "daysBack",
+              "value": 7,
+              "type": "number"
+            },
+            {
+              "id": "pm-max",
+              "name": "maxResults",
+              "value": 100,
+              "type": "number"
+            },
+            {
+              "id": "pm-enrich",
+              "name": "enrichContractorLicenses",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "pm-owner",
+              "name": "excludeOwnerBuilders",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "pm-score",
+              "name": "minLeadScore",
+              "value": 40,
+              "type": "number"
+            },
+            {
+              "id": "pm-new",
+              "name": "onlyNewSinceLastRun",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6c6810b6-cbc8-49d2-8661-1ef09f028b74",
+      "name": "Workflow Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "notes": "Edit cities and filters here."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/mythorath~building-permits-enriched/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "json"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ cities: $json.cities, daysBack: $json.daysBack, maxResults: $json.maxResults, enrichContractorLicenses: $json.enrichContractorLicenses, excludeOwnerBuilders: $json.excludeOwnerBuilders, minLeadScore: $json.minLeadScore, onlyNewSinceLastRun: $json.onlyNewSinceLastRun }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "80fa22d0-02b0-43dd-a84c-bc5f6e975c1e",
+      "name": "Fetch Permit Leads (Apify)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Apify API token (Header Auth)"
+        }
+      },
+      "notes": "Runs the Actor synchronously and returns dataset items. Timeout 300 s because the sync endpoint can take a while."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "pm-phone",
+              "leftValue": "={{ $json.bestPhone ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "pm-score",
+              "leftValue": "={{ $json.leadScore ?? 0 }}",
+              "rightValue": 50,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "849bc4d6-92d3-450c-96e1-c1b269bd81df",
+      "name": "Has Phone and Score >= 50?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pm-city",
+              "name": "city",
+              "value": "={{ $json.city ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-state",
+              "name": "state",
+              "value": "={{ $json.state ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-permitNumber",
+              "name": "permitNumber",
+              "value": "={{ $json.permitNumber ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-issuedDate",
+              "name": "issuedDate",
+              "value": "={{ $json.issuedDate ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-address",
+              "name": "address",
+              "value": "={{ $json.address ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-valuation",
+              "name": "valuation",
+              "value": "={{ $json.valuation ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "pm-tradeTags",
+              "name": "tradeTags",
+              "value": "={{ Array.isArray($json.tradeTags) ? $json.tradeTags.join(', ') : ($json.tradeTags ?? '') }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-leadScore",
+              "name": "leadScore",
+              "value": "={{ $json.leadScore ?? null }}",
+              "type": "number"
+            },
+            {
+              "id": "pm-leadTier",
+              "name": "leadTier",
+              "value": "={{ $json.leadTier ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-contractorName",
+              "name": "contractorName",
+              "value": "={{ $json.contractorName ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-bestPhone",
+              "name": "bestPhone",
+              "value": "={{ $json.bestPhone ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-licenseStatus",
+              "name": "licenseStatus",
+              "value": "={{ $json.licenseEnrichment?.status ?? $json['licenseEnrichment.status'] ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-licenseNumber",
+              "name": "licenseNumber",
+              "value": "={{ $json.licenseEnrichment?.licenseNumber ?? $json['licenseEnrichment.licenseNumber'] ?? $json.contractorLicenseNumber ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "pm-description",
+              "name": "description",
+              "value": "={{ $json.description ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "ignoreConversionErrors": true
+        }
+      },
+      "id": "76c81dfd-63a0-42d2-89e4-c3ffbdcdc30e",
+      "name": "Map CRM Columns",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        980,
+        -120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ace7231e-f617-49e4-abe0-46dcf9515a41",
+      "name": "Other Leads (no phone or score < 50)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        980,
+        160
+      ],
+      "notes": "Leads without a phone or with leadScore below 50 end here. Connect a second sheet or CRM if you want to keep them."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "city": "={{ $json.city }}",
+            "state": "={{ $json.state }}",
+            "permitNumber": "={{ $json.permitNumber }}",
+            "issuedDate": "={{ $json.issuedDate }}",
+            "address": "={{ $json.address }}",
+            "valuation": "={{ $json.valuation }}",
+            "tradeTags": "={{ $json.tradeTags }}",
+            "leadScore": "={{ $json.leadScore }}",
+            "leadTier": "={{ $json.leadTier }}",
+            "contractorName": "={{ $json.contractorName }}",
+            "bestPhone": "={{ $json.bestPhone }}",
+            "licenseStatus": "={{ $json.licenseStatus }}",
+            "licenseNumber": "={{ $json.licenseNumber }}",
+            "description": "={{ $json.description }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "48cfe631-d495-46e9-aa59-dd5df2567078",
+      "name": "Append Leads to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1240,
+        -200
+      ],
+      "notes": "Placeholder: select your Google credential, spreadsheet and tab."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "pm-hot",
+              "leftValue": "={{ $json.leadTier ?? '' }}",
+              "rightValue": "hot",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "54b2b391-5dc1-44d1-9f71-f86d0c92837f",
+      "name": "Hot Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "YOUR_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ '*Hot permit lead (score ' + $json.leadScore + ')*\\n' + ($json.contractorName || 'Unknown contractor') + ' | ' + $json.bestPhone + '\\n' + $json.address + ', ' + $json.city + ', ' + $json.state + '\\nPermit ' + $json.permitNumber + ' issued ' + $json.issuedDate + ' | ' + $json.tradeTags + '\\n' + $json.description }}",
+        "otherOptions": {}
+      },
+      "id": "67c561fe-ff50-4953-b70b-a0330642a6e3",
+      "name": "Slack: Hot Lead Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1500,
+        -20
+      ],
+      "notes": "Placeholder: select your Slack credential and channel."
+    }
+  ],
+  "connections": {
+    "Daily at 8:00 AM": {
+      "main": [
+        [
+          {
+            "node": "Workflow Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Settings": {
+      "main": [
+        [
+          {
+            "node": "Fetch Permit Leads (Apify)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Permit Leads (Apify)": {
+      "main": [
+        [
+          {
+            "node": "Has Phone and Score >= 50?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Phone and Score >= 50?": {
+      "main": [
+        [
+          {
+            "node": "Map CRM Columns",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Other Leads (no phone or score < 50)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map CRM Columns": {
+      "main": [
+        [
+          {
+            "node": "Append Leads to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Hot Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot Lead?": {
+      "main": [
+        [
+          {
+            "node": "Slack: Hot Lead Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
