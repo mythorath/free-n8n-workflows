@@ -39,9 +39,11 @@ Every 6 hours:
 1. **Workflow Settings** supplies the channel list (`@handles`, `UC...` channel IDs or channel URLs), limits and the outlier threshold.
 2. **Fetch New Videos and Transcripts (Apify)** runs the Actor with `onlyNewSinceLastRun: true`. The Actor remembers the video IDs it already returned, so later runs only return new uploads.
 3. **Has New Videos?** ends the run when nothing is new, so quiet runs make no OpenAI calls.
-4. **Summarize Transcript (OpenAI)** summarizes each new video's transcript with `gpt-4o-mini`. If a video has no transcript, the description is used. If OpenAI fails for a video, the row is still saved with `Summary unavailable (OpenAI request failed)`.
+4. **Summarize Transcript (OpenAI)** summarizes each new video's transcript with `gpt-6-luna` (with reasoning disabled for this short summarization task). If a video has no transcript, the description is used. If OpenAI fails for a video, the row is still saved with `Summary unavailable (OpenAI request failed)`.
 5. **Build Sheet Row** combines the video data and the summary.
 6. **Append Video to Google Sheets** adds one row per new video. **Is Outlier?** sends **Slack: Outlier Alert** for videos whose views are at least `outlierThreshold` times the channel's recent median (default 2).
+
+**Migration for existing imports (December 29, 2026):** OpenAI retires `gpt-4o-mini` on January 14, 2027. Existing imports do not update automatically. In the OpenAI HTTP node's JSON body, change the model to `gpt-6-luna`, remove `temperature`, and set `reasoning_effort: 'none'`, or re-import the updated template and reconnect credentials. The new request was smoke-tested with synthetic transcript and description-only inputs; no live Apify, Sheets, or Slack runs were performed for this update.
 
 OpenAI credential: create a second **Header Auth** credential with Name `Authorization` and Value `Bearer <your OpenAI API key>`, and select it in **Summarize Transcript (OpenAI)**. You can also replace that node with another LLM node; keep **Build Sheet Row** reading the video data from **Has New Videos?**.
 

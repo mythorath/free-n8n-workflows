@@ -256,7 +256,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.3, messages: [ { role: 'system', content: 'Summarize this YouTube video in 3 concise bullet takeaways and 1 one-sentence bottom line.' }, { role: 'user', content: 'Channel: ' + ($json.channelName || '') + '\\nTitle: ' + ($json.title || '') + '\\nTranscript: ' + String($json.transcriptText || $json.description || 'No transcript available').slice(0, 12000) } ] }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-6-luna', reasoning_effort: 'none', messages: [ { role: 'system', content: 'Summarize this YouTube video in 3 concise bullet takeaways and 1 one-sentence bottom line.' }, { role: 'user', content: 'Channel: ' + ($json.channelName || '') + '\\nTitle: ' + ($json.title || '') + '\\nTranscript: ' + String($json.transcriptText || $json.description || 'No transcript available').slice(0, 12000) } ] }) }}",
         "options": {
           "timeout": 60000
         }
